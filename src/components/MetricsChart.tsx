@@ -190,6 +190,7 @@ export default function MetricsChart() {
                 domain={xAxis.domain}
                 ticks={xAxis.ticks}
                 interval="preserveStartEnd"
+                minTickGap={4}
                 allowDataOverflow
                 tickFormatter={(unixTime) => {
                   const d = new Date(unixTime);
