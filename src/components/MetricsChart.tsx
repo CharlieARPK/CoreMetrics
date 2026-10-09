@@ -134,7 +134,7 @@ export default function MetricsChart() {
 
   if (entries.length === 0) return null;
 
-  const renderChart = (metric: MetricKey, chartHeight: string, showTitle: boolean) => {
+  const renderChart = (metric: MetricKey, showTitle: boolean) => {
     const currentZones = allMetricZones[metric] || [];
     const metricInfo = metricsOptions.find(o => o.key === metric);
 
@@ -144,13 +144,13 @@ export default function MetricsChart() {
     }
 
     return (
-      <div style={{ marginBottom: showTitle ? '2rem' : '0' }}>
+      <div className={showTitle ? 'metrics-chart-overview' : undefined}>
         {showTitle && (
-          <h3 style={{ fontSize: '1.1rem', color: 'var(--primary-dark)', marginBottom: '0.5rem', textAlign: 'center' }}>
+          <h3 className="metrics-chart-title">
             {metricInfo?.label}
           </h3>
         )}
-        <div style={{ height: chartHeight, width: '100%' }}>
+        <div className="metrics-chart-plot">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
               {currentZones.map((zone, idx) => (
@@ -295,7 +295,7 @@ export default function MetricsChart() {
   return (
     <>
       {/* 選択式のメイングラフ */}
-      <section className="glass-panel" style={{ padding: '2rem', marginBottom: '2rem' }}>
+      <section className="glass-panel metrics-chart-panel">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
           <h2 style={{ fontSize: '1.25rem', color: 'var(--primary-dark)', margin: 0 }}>メイングラフ</h2>
           <select 
@@ -309,19 +309,19 @@ export default function MetricsChart() {
             ))}
           </select>
         </div>
-        {renderChart(selectedMetric, '300px', false)}
+        {renderChart(selectedMetric, false)}
         <p style={{ marginTop: '0.75rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
           最新記録：{new Date(xAxis.domain[1]).toLocaleString('ja-JP')} ／ 移動平均：直近7回
         </p>
       </section>
 
       {/* 常時表示の全項目グラフ */}
-      <section className="glass-panel" style={{ padding: '2rem', marginBottom: '2rem' }}>
-        <h2 style={{ fontSize: '1.25rem', color: 'var(--primary-dark)', marginBottom: '1.5rem' }}>すべての項目の推移</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '2rem' }}>
+      <section className="glass-panel metrics-chart-panel">
+        <h2 className="metrics-chart-heading">すべての項目の推移</h2>
+        <div className="metrics-chart-grid">
           {metricsOptions.map(opt => (
-            <div key={opt.key} style={{ minWidth: 0, background: 'rgba(255,255,255,0.3)', padding: '1rem', borderRadius: '12px' }}>
-              {renderChart(opt.key, '200px', true)}
+            <div key={opt.key} className="metrics-chart-card">
+              {renderChart(opt.key, true)}
             </div>
           ))}
         </div>
