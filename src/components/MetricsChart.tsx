@@ -14,6 +14,8 @@ import {
 } from 'recharts';
 import { useMetricsStore } from '../store/useMetricsStore';
 import { getChartAxis } from './chartAxis';
+import { MALE_WAIST_THRESHOLD_CM, metricZones } from '../metrics';
+import type { MetricKey } from '../metrics';
 
 const metricsOptions = [
   { key: 'weight', label: '体重 (kg)' },
@@ -26,68 +28,10 @@ const metricsOptions = [
   { key: 'waist', label: '腹囲 (cm)' }
 ] as const;
 
-type MetricKey = typeof metricsOptions[number]['key'];
-const MALE_WAIST_THRESHOLD_CM = 85;
-const MALE_WAIST_HIGH_RISK_CM = 90;
-
 export default function MetricsChart() {
   const entries = useMetricsStore((state) => state.entries);
   const targetWeight = useMetricsStore((state) => state.targetWeight);
   const [selectedMetric, setSelectedMetric] = useState<MetricKey>('weight');
-
-  // ユーザーの身長(m^2)を体重とBMIから計算し、各項目の基準帯を動的に生成
-  const allMetricZones = useMemo(() => {
-    let heightSq = 3.0625; // デフォルト1.75m (1.75^2 = 3.0625)
-    const validEntry = entries.find(e => e.weight > 0 && e.bmi > 0);
-    if (validEntry) {
-      heightSq = validEntry.weight / validEntry.bmi;
-    }
-
-    return {
-      weight: [
-        { y1: 0, y2: Number((18.5 * heightSq).toFixed(1)), color: 'rgba(255, 235, 59, 0.2)' }, // 低体重
-        { y1: Number((18.5 * heightSq).toFixed(1)), y2: Number((25 * heightSq).toFixed(1)), color: 'rgba(76, 175, 80, 0.2)' }, // 普通体重
-        { y1: Number((25 * heightSq).toFixed(1)), y2: Number((30 * heightSq).toFixed(1)), color: 'rgba(255, 152, 0, 0.2)' }, // 肥満(1度)
-        { y1: Number((30 * heightSq).toFixed(1)), y2: 300, color: 'rgba(244, 67, 54, 0.2)' } // 肥満(2度以上)
-      ],
-      waist: [
-        { y1: 0, y2: MALE_WAIST_THRESHOLD_CM, color: 'rgba(76, 175, 80, 0.2)' },
-        { y1: MALE_WAIST_THRESHOLD_CM, y2: MALE_WAIST_HIGH_RISK_CM, color: 'rgba(255, 235, 59, 0.25)' },
-        { y1: MALE_WAIST_HIGH_RISK_CM, y2: 200, color: 'rgba(244, 67, 54, 0.2)' }
-      ],
-      bodyFat: [
-        { y1: 0, y2: 10, color: 'rgba(255, 235, 59, 0.2)' },
-        { y1: 10, y2: 20, color: 'rgba(76, 175, 80, 0.2)' },
-        { y1: 20, y2: 25, color: 'rgba(255, 152, 0, 0.2)' },
-        { y1: 25, y2: 100, color: 'rgba(244, 67, 54, 0.2)' }
-      ],
-      visceralFat: [
-        { y1: 0, y2: 10, color: 'rgba(76, 175, 80, 0.2)' },
-        { y1: 10, y2: 15, color: 'rgba(255, 152, 0, 0.2)' },
-        { y1: 15, y2: 100, color: 'rgba(244, 67, 54, 0.2)' }
-      ],
-      skeletalMuscle: [
-        { y1: 0, y2: 30.0, color: 'rgba(244, 67, 54, 0.2)' }, // 低い(要注意)
-        { y1: 30.0, y2: 32.8, color: 'rgba(255, 235, 59, 0.2)' }, // やや低い
-        { y1: 32.8, y2: 100, color: 'rgba(76, 175, 80, 0.2)' } // 標準〜高い(健康)
-      ],
-      bodyAge: [
-        { y1: 0, y2: 36, color: 'rgba(76, 175, 80, 0.2)' },
-        { y1: 36, y2: 200, color: 'rgba(255, 152, 0, 0.2)' }
-      ],
-      restingMetabolism: [
-        { y1: 0, y2: 1400, color: 'rgba(244, 67, 54, 0.2)' }, // 低い
-        { y1: 1400, y2: 1530, color: 'rgba(255, 235, 59, 0.2)' }, // 平均よりやや下
-        { y1: 1530, y2: 5000, color: 'rgba(76, 175, 80, 0.2)' } // 35歳男性平均(1530kcal)以上
-      ],
-      bmi: [
-        { y1: 0, y2: 18.5, color: 'rgba(255, 235, 59, 0.2)' },
-        { y1: 18.5, y2: 25, color: 'rgba(76, 175, 80, 0.2)' },
-        { y1: 25, y2: 30, color: 'rgba(255, 152, 0, 0.2)' },
-        { y1: 30, y2: 100, color: 'rgba(244, 67, 54, 0.2)' }
-      ]
-    };
-  }, [entries]);
 
   const chartData = useMemo(() => {
     const reversed = [...entries].sort((a, b) => a.timestamp - b.timestamp);
@@ -135,7 +79,7 @@ export default function MetricsChart() {
   if (entries.length === 0) return null;
 
   const renderChart = (metric: MetricKey, showTitle: boolean) => {
-    const currentZones = allMetricZones[metric] || [];
+    const currentZones = metricZones[metric];
     const metricInfo = metricsOptions.find(o => o.key === metric);
 
     const [minX, maxX] = xAxis.domain;

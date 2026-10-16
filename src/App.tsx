@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useMetricsStore } from './store/useMetricsStore';
 import type { MetricEntry } from './store/useMetricsStore';
 import MetricsChart from './components/MetricsChart';
+import { calculateBmi, getMetricInputColor, HEIGHT_CM } from './metrics';
 
 interface CoreMetricsBackup {
   format: 'coremetrics-backup';
@@ -156,11 +157,14 @@ function App() {
     visceralFat: '',
     skeletalMuscle: '',
     bodyAge: '',
-    restingMetabolism: '',
-    bmi: ''
+    restingMetabolism: ''
   });
 
   const latestEntry = entries.length > 0 ? entries[0] : null;
+  const weight = Number(formData.weight);
+  const bmi = Number.isFinite(weight) && weight > 0
+    ? calculateBmi(weight).toFixed(1)
+    : '';
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({
@@ -181,7 +185,7 @@ function App() {
       skeletalMuscle: Number(formData.skeletalMuscle) || 0,
       bodyAge: Number(formData.bodyAge) || 0,
       restingMetabolism: Number(formData.restingMetabolism) || 0,
-      bmi: Number(formData.bmi) || 0,
+      bmi: Number(bmi),
     };
 
     if (editingId) {
@@ -199,8 +203,7 @@ function App() {
       visceralFat: '',
       skeletalMuscle: '',
       bodyAge: '',
-      restingMetabolism: '',
-      bmi: ''
+      restingMetabolism: ''
     });
   };
 
@@ -214,8 +217,7 @@ function App() {
       visceralFat: String(entry.visceralFat),
       skeletalMuscle: String(entry.skeletalMuscle),
       bodyAge: String(entry.bodyAge),
-      restingMetabolism: String(entry.restingMetabolism),
-      bmi: String(entry.bmi)
+      restingMetabolism: String(entry.restingMetabolism)
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -230,8 +232,7 @@ function App() {
       visceralFat: '',
       skeletalMuscle: '',
       bodyAge: '',
-      restingMetabolism: '',
-      bmi: ''
+      restingMetabolism: ''
     });
   };
 
@@ -312,58 +313,61 @@ function App() {
               <input type="datetime-local" id="date" name="date" className="form-input" value={formData.date} onChange={handleChange} required />
             </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="weight">体重 (kg)</label>
-              <input type="number" step="0.1" id="weight" name="weight" className="form-input" value={formData.weight} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.weight) : "0.0"} required />
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="metric-input-grid">
               <div className="form-group">
-                <label className="form-label" htmlFor="bodyFat">体脂肪率 (%)</label>
-                <input type="number" step="0.1" id="bodyFat" name="bodyFat" className="form-input" value={formData.bodyFat} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.bodyFat) : "0.0"} required />
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="visceralFat">内臓脂肪レベル</label>
-                <input type="number" id="visceralFat" name="visceralFat" className="form-input" value={formData.visceralFat} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.visceralFat) : "0"} required />
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div className="form-group">
-                <label className="form-label" htmlFor="skeletalMuscle">骨格筋率 (%)</label>
-                <input type="number" step="0.1" id="skeletalMuscle" name="skeletalMuscle" className="form-input" value={formData.skeletalMuscle} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.skeletalMuscle) : "0.0"} required />
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="bodyAge">体年齢 (才)</label>
-                <input type="number" id="bodyAge" name="bodyAge" className="form-input" value={formData.bodyAge} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.bodyAge) : "0"} required />
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div className="form-group">
-                <label className="form-label" htmlFor="restingMetabolism">基礎代謝 (kcal)</label>
-                <input type="number" id="restingMetabolism" name="restingMetabolism" className="form-input" value={formData.restingMetabolism} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.restingMetabolism) : "0"} required />
+                <label className="form-label" htmlFor="weight">体重 (kg)</label>
+                <input type="number" step="0.1" min="0.1" id="weight" name="weight" className="form-input" style={{ backgroundColor: getMetricInputColor('weight', formData.weight) }} value={formData.weight} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.weight) : "0.0"} required />
               </div>
               <div className="form-group">
                 <label className="form-label" htmlFor="bmi">BMI</label>
-                <input type="number" step="0.1" id="bmi" name="bmi" className="form-input" value={formData.bmi} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.bmi) : "0.0"} required />
+                <input type="number" step="0.1" id="bmi" name="bmi" className="form-input" style={{ backgroundColor: getMetricInputColor('bmi', bmi) }} value={bmi} placeholder="自動計算" readOnly aria-describedby="bmi-help" />
+                <p id="bmi-help" className="form-hint">身長{HEIGHT_CM}cmで自動計算</p>
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="waist">腹囲 (cm)</label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                id="waist"
-                name="waist"
-                className="form-input"
-                value={formData.waist}
-                onChange={handleChange}
-                placeholder={latestEntry?.waist === undefined ? "未測定" : String(latestEntry.waist)}
-                required
-              />
+            <div className="metric-input-grid">
+              <div className="form-group">
+                <label className="form-label" htmlFor="bodyFat">体脂肪率 (%)</label>
+                <input type="number" step="0.1" id="bodyFat" name="bodyFat" className="form-input" style={{ backgroundColor: getMetricInputColor('bodyFat', formData.bodyFat) }} value={formData.bodyFat} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.bodyFat) : "0.0"} required />
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="visceralFat">内臓脂肪レベル</label>
+                <input type="number" id="visceralFat" name="visceralFat" className="form-input" style={{ backgroundColor: getMetricInputColor('visceralFat', formData.visceralFat) }} value={formData.visceralFat} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.visceralFat) : "0"} required />
+              </div>
+            </div>
+
+            <div className="metric-input-grid">
+              <div className="form-group">
+                <label className="form-label" htmlFor="skeletalMuscle">骨格筋率 (%)</label>
+                <input type="number" step="0.1" id="skeletalMuscle" name="skeletalMuscle" className="form-input" style={{ backgroundColor: getMetricInputColor('skeletalMuscle', formData.skeletalMuscle) }} value={formData.skeletalMuscle} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.skeletalMuscle) : "0.0"} required />
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="bodyAge">体年齢 (才)</label>
+                <input type="number" id="bodyAge" name="bodyAge" className="form-input" style={{ backgroundColor: getMetricInputColor('bodyAge', formData.bodyAge) }} value={formData.bodyAge} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.bodyAge) : "0"} required />
+              </div>
+            </div>
+
+            <div className="metric-input-grid">
+              <div className="form-group">
+                <label className="form-label" htmlFor="restingMetabolism">基礎代謝 (kcal)</label>
+                <input type="number" id="restingMetabolism" name="restingMetabolism" className="form-input" style={{ backgroundColor: getMetricInputColor('restingMetabolism', formData.restingMetabolism) }} value={formData.restingMetabolism} onChange={handleChange} placeholder={latestEntry ? String(latestEntry.restingMetabolism) : "0"} required />
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="waist">腹囲 (cm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  id="waist"
+                  name="waist"
+                  className="form-input"
+                  style={{ backgroundColor: getMetricInputColor('waist', formData.waist) }}
+                  value={formData.waist}
+                  onChange={handleChange}
+                  placeholder={latestEntry?.waist === undefined ? "未測定" : String(latestEntry.waist)}
+                  required
+                />
+              </div>
             </div>
 
             <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
