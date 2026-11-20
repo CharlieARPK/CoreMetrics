@@ -86,6 +86,77 @@ body {
   width: 100%;
 }
 
+.metrics-chart-empty {
+  padding-block: 2rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.metrics-chart-selector {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.metrics-chart-selector .metrics-chart-heading {
+  margin: 0;
+}
+
+.metrics-chart-selector .form-input {
+  width: auto;
+  max-width: 100%;
+  padding: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.chart-period-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.chart-period-button {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.chart-period-button:hover,
+.chart-period-button:focus-visible {
+  border-color: var(--primary-dark);
+}
+
+.chart-period-reset {
+  color: var(--primary-dark);
+  font-weight: 600;
+}
+
+.chart-period-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.chart-period-dates .form-input {
+  min-width: 0;
+  padding: 0.5rem;
+}
+
+.chart-period-error {
+  color: #b71c1c;
+  font-size: 0.85rem;
+}
+
 @media (max-width: 600px) {
   .metrics-chart-panel {
     margin-inline: -0.5rem;

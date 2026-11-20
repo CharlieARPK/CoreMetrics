@@ -1,9 +1,9 @@
-/** Keep the latest measurement at the right edge, including single-point histories. */
-export function getChartAxis(timestamps: number[]) {
+/** Use the full history by default; an explicit range sets the visible bounds. */
+export function getChartAxis(timestamps: number[], range?: [number, number]) {
   const valid = timestamps.filter(Number.isFinite);
   if (!valid.length) return { domain: [0, 1] as [number, number], ticks: [0, 1] };
-  const first = valid.reduce((a, b) => Math.min(a, b));
-  const last = valid.reduce((a, b) => Math.max(a, b));
+  const first = range?.[0] ?? valid.reduce((a, b) => Math.min(a, b));
+  const last = range?.[1] ?? valid.reduce((a, b) => Math.max(a, b));
   const start = first === last ? last - 86400000 : first;
   const span = last - start;
   // Space up to seven ticks at least a day (or a minute for time labels) apart.
