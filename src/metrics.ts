@@ -55,6 +55,19 @@ export const metricZones = {
 
 export type MetricKey = keyof typeof metricZones;
 
+export const metricGoals = {
+  weight: { field: 'targetWeight', label: '体重', unit: 'kg', strict: false },
+  bodyFat: { field: 'targetBodyFat', label: '体脂肪率', unit: '%', strict: false },
+  waist: { field: 'targetWaist', label: '腹囲', unit: 'cm', strict: true },
+} as const;
+
+export type GoalMetric = keyof typeof metricGoals;
+
+export const formatGoal = (metric: GoalMetric, value: number) => {
+  const { unit, strict } = metricGoals[metric];
+  return `${value}${unit === '%' ? '' : ' '}${unit}${strict ? '未満' : ''}`;
+};
+
 export const getMetricInputColor = (metric: MetricKey, input: string) => {
   if (input.trim() === '') return undefined;
 

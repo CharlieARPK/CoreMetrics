@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { metricGoals } from '../metrics';
+import type { GoalMetric } from '../metrics';
 
 export interface MetricEntry {
   id: string;
@@ -14,21 +16,32 @@ export interface MetricEntry {
   waist?: number;
 }
 
-interface MetricsState {
-  entries: MetricEntry[];
+export interface MetricGoals {
   targetWeight: number | null;
+  targetBodyFat: number;
+  targetWaist: number;
+}
+
+const defaultGoals: MetricGoals = {
+  targetWeight: null,
+  targetBodyFat: 23,
+  targetWaist: 87.5,
+};
+
+interface MetricsState extends MetricGoals {
+  entries: MetricEntry[];
   addEntry: (entry: Omit<MetricEntry, 'id'>) => void;
   updateEntry: (id: string, entry: Omit<MetricEntry, 'id'>) => void;
   deleteEntry: (id: string) => void;
-  setTargetWeight: (weight: number | null) => void;
-  restoreData: (entries: MetricEntry[], targetWeight: number | null) => void;
+  setGoal: (metric: GoalMetric, value: number) => void;
+  restoreData: (entries: MetricEntry[], goals: Partial<MetricGoals>) => void;
 }
 
 export const useMetricsStore = create<MetricsState>()(
   persist(
     (set) => ({
       entries: [],
-      targetWeight: null,
+      ...defaultGoals,
       addEntry: (data) =>
         set((state) => ({
           entries: [
@@ -49,14 +62,13 @@ export const useMetricsStore = create<MetricsState>()(
         set((state) => ({
           entries: state.entries.filter((entry) => entry.id !== id),
         })),
-      setTargetWeight: (weight) =>
-        set(() => ({
-          targetWeight: weight,
-        })),
-      restoreData: (entries, targetWeight) =>
+      setGoal: (metric, value) => set({ [metricGoals[metric].field]: value }),
+      restoreData: (entries, goals) =>
         set(() => ({
           entries: [...entries].sort((a, b) => b.timestamp - a.timestamp),
-          targetWeight,
+          targetWeight: goals.targetWeight ?? defaultGoals.targetWeight,
+          targetBodyFat: goals.targetBodyFat ?? defaultGoals.targetBodyFat,
+          targetWaist: goals.targetWaist ?? defaultGoals.targetWaist,
         })),
     }),
     {

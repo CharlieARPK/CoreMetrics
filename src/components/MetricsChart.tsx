@@ -14,7 +14,7 @@ import {
 } from 'recharts';
 import { useMetricsStore } from '../store/useMetricsStore';
 import { getChartAxis } from './chartAxis';
-import { MALE_WAIST_THRESHOLD_CM, metricZones } from '../metrics';
+import { formatGoal, MALE_WAIST_THRESHOLD_CM, metricZones } from '../metrics';
 import type { MetricKey } from '../metrics';
 
 const metricsOptions = [
@@ -37,9 +37,16 @@ const toDateInput = (timestamp: number) => {
 export default function MetricsChart() {
   const entries = useMetricsStore((state) => state.entries);
   const targetWeight = useMetricsStore((state) => state.targetWeight);
+  const targetBodyFat = useMetricsStore((state) => state.targetBodyFat);
+  const targetWaist = useMetricsStore((state) => state.targetWaist);
   const [selectedMetric, setSelectedMetric] = useState<MetricKey>('weight');
   const [secretMetric, setSecretMetric] = useState<MetricKey>('weight');
   const [dateRange, setDateRange] = useState({ start: '', end: '' });
+  const chartGoals = {
+    weight: targetWeight,
+    bodyFat: targetBodyFat,
+    waist: targetWaist,
+  };
 
   const chartData = useMemo(() => {
     const reversed = [...entries].sort((a, b) => a.timestamp - b.timestamp);
@@ -120,6 +127,9 @@ export default function MetricsChart() {
   const renderChart = (metric: MetricKey, showTitle: boolean, isSecret = false) => {
     const currentZones = metricZones[metric];
     const metricInfo = metricsOptions.find(o => o.key === metric);
+    const goalMetric = metric === 'weight' || metric === 'bodyFat' || metric === 'waist' ? metric : null;
+    const goal = goalMetric === null ? null : chartGoals[goalMetric];
+    const goalColor = metric === 'waist' ? '#7b1fa2' : '#ff5252';
 
     const [minX, maxX] = xAxis.domain;
     const emptyMessage = invalidRange
@@ -163,12 +173,12 @@ export default function MetricsChart() {
                     ifOverflow="hidden"
                   />
                 ))}
-                {metric === 'weight' && targetWeight !== null && (
+                {goalMetric !== null && goal !== null && (
                   <ReferenceLine
-                    y={targetWeight}
-                    stroke="#ff5252"
+                    y={goal}
+                    stroke={goalColor}
                     strokeDasharray="5 5"
-                    label={isSecret ? undefined : { position: 'top', value: `目標: ${targetWeight}kg`, fill: '#ff5252', fontSize: 12, fontWeight: 'bold' }}
+                    label={isSecret ? undefined : { position: 'top', value: `目標: ${formatGoal(goalMetric, goal)}`, fill: goalColor, fontSize: 12, fontWeight: 'bold' }}
                     ifOverflow="extendDomain"
                   />
                 )}
@@ -392,7 +402,11 @@ export default function MetricsChart() {
           </select>
         </div>
         {renderChart(secretMetric, false, true)}
-        <p className="form-hint">数値を隠して推移を表示します。体重の赤い点線は目標です。</p>
+        <p className="form-hint">
+          数値を隠して推移を表示します。
+          {secretMetric === 'waist' && '紫の点線は目標、赤は男性基準です。'}
+          {(secretMetric === 'bodyFat' || (secretMetric === 'weight' && targetWeight !== null)) && '赤い点線は目標です。'}
+        </p>
       </section>
     </>
   );

@@ -186,6 +186,75 @@ body {
   }
 }
 
+.goals-panel {
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.goals-panel h2 {
+  margin-bottom: 0.75rem;
+}
+
+.goals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  gap: 0.5rem;
+}
+
+.goal-card {
+  padding: 0.75rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.goal-card h3,
+.goal-status {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.goal-value {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--primary-dark);
+}
+
+.goal-status[data-achieved="true"] {
+  color: #007768;
+}
+
+.goal-edit {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: #135c9f;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.goal-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.goal-form .form-label {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.goal-form .form-input {
+  width: 7rem;
+}
+
+.goal-form .btn {
+  width: auto;
+  padding: 0.6rem 0.75rem;
+}
+
 /* Form Styles */
 .metric-input-grid {
   display: grid;

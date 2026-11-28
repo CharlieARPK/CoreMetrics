@@ -2,7 +2,13 @@ import { useRef, useState } from 'react';
 import { useMetricsStore } from './store/useMetricsStore';
 import type { MetricEntry } from './store/useMetricsStore';
 import MetricsChart from './components/MetricsChart';
-import { calculateBmi, getMetricInputColor, HEIGHT_CM } from './metrics';
+import { calculateBmi, formatGoal, getMetricInputColor, HEIGHT_CM, metricGoals } from './metrics';
+import type { GoalMetric } from './metrics';
+
+const goalMetrics: GoalMetric[] = ['weight', 'bodyFat', 'waist'];
+
+const isPositiveNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 interface CoreMetricsBackup {
   format: 'coremetrics-backup';
@@ -11,6 +17,8 @@ interface CoreMetricsBackup {
   data: {
     entries: MetricEntry[];
     targetWeight: number | null;
+    targetBodyFat?: number;
+    targetWaist?: number;
   };
 }
 
@@ -52,16 +60,20 @@ const isCoreMetricsBackup = (value: unknown): value is CoreMetricsBackup => {
 
   return Array.isArray(data.entries)
     && data.entries.every(isMetricEntry)
-    && validTarget;
+    && validTarget
+    && (data.targetBodyFat === undefined || (isPositiveNumber(data.targetBodyFat) && data.targetBodyFat <= 100))
+    && (data.targetWaist === undefined || isPositiveNumber(data.targetWaist));
 };
 
 function App() {
-  const { entries, targetWeight, setTargetWeight, addEntry, updateEntry, deleteEntry, restoreData } = useMetricsStore();
+  const { entries, targetWeight, targetBodyFat, targetWaist, setGoal, addEntry, updateEntry, deleteEntry, restoreData } = useMetricsStore();
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingTarget, setEditingTarget] = useState(false);
+  const [editingTarget, setEditingTarget] = useState<GoalMetric | null>(null);
   const [tempTarget, setTempTarget] = useState('');
   const [displayCount, setDisplayCount] = useState(10);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const goals = { targetWeight, targetBodyFat, targetWaist };
+  const latestWaist = entries.find(entry => entry.waist !== undefined)?.waist;
 
   const handleExport = () => {
     const backup = {
@@ -70,7 +82,7 @@ function App() {
       exportedAt: new Date().toISOString(),
       data: {
         entries,
-        targetWeight,
+        ...goals,
       },
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], {
@@ -105,9 +117,11 @@ function App() {
       );
       if (!confirmed) return;
 
-      restoreData(parsed.data.entries, parsed.data.targetWeight);
+      const { entries: restoredEntries, targetWeight, targetBodyFat, targetWaist } = parsed.data;
+      restoreData(restoredEntries, { targetWeight, targetBodyFat, targetWaist });
       setDisplayCount(10);
       setEditingId(null);
+      setEditingTarget(null);
       window.alert(`${parsed.data.entries.length}件の記録を復元しました。`);
     } catch {
       window.alert('ファイルを読み込めませんでした。JSONバックアップを選択してください。');
@@ -116,11 +130,12 @@ function App() {
     }
   };
 
-  const handleSaveTarget = () => {
-    const weight = Number(tempTarget);
-    if (weight > 0) {
-      setTargetWeight(weight);
-      setEditingTarget(false);
+  const handleSaveTarget = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = Number(tempTarget);
+    if (editingTarget && isPositiveNumber(value)) {
+      setGoal(editingTarget, value);
+      setEditingTarget(null);
     }
   };
 
@@ -274,32 +289,58 @@ function App() {
       </header>
 
       <main>
-        <section className="glass-panel" style={{ padding: '1.5rem', marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-          <div>
-            <h2 style={{ fontSize: '1rem', color: 'var(--text-muted)', margin: 0 }}>目標体重</h2>
-            {editingTarget ? (
-              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
-                <input type="number" step="0.1" className="form-input" style={{ width: '100px' }} value={tempTarget} onChange={(e) => setTempTarget(e.target.value)} placeholder="0.0" />
-                <button className="btn btn-primary" onClick={handleSaveTarget} style={{ padding: '0.5rem 1rem' }}>保存</button>
-                <button className="btn" onClick={() => setEditingTarget(false)} style={{ padding: '0.5rem 1rem', background: 'rgba(255,255,255,0.7)', color: '#333' }}>取消</button>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '1rem', marginTop: '0.5rem' }}>
-                <div style={{ fontSize: '1.8rem', fontWeight: 'bold', color: 'var(--primary-dark)' }}>
-                  {targetWeight ? `${targetWeight} kg` : '未設定'}
+        <section className="glass-panel goals-panel" aria-labelledby="goals-title">
+          <h2 id="goals-title" className="metrics-chart-heading">目標値</h2>
+          <div className="goals-grid">
+            {goalMetrics.map(metric => {
+              const { field, label, strict } = metricGoals[metric];
+              const target = goals[field];
+              const latest = metric === 'waist' ? latestWaist : entries[0]?.[metric];
+              const achieved = target !== null && latest !== undefined
+                && (strict ? latest < target : latest <= target);
+              const progress = metric === 'weight' ? getDistanceToTarget()
+                : latest === undefined ? '記録なし' : achieved ? '達成' : '未達成';
+
+              return (
+                <div className="goal-card" key={metric}>
+                  <h3>{label}</h3>
+                  <div className="goal-value">{target ? formatGoal(metric, target) : '未設定'}</div>
+                  {progress && <p className="goal-status" data-achieved={achieved}>{progress}</p>}
+                  <button
+                    type="button"
+                    className="goal-edit"
+                    aria-label={`${label}の目標を設定`}
+                    aria-expanded={editingTarget === metric}
+                    onClick={() => {
+                      setTempTarget(target === null ? '' : String(target));
+                      setEditingTarget(metric);
+                    }}
+                  >
+                    設定
+                  </button>
                 </div>
-                <button onClick={() => { setTempTarget(targetWeight ? String(targetWeight) : ''); setEditingTarget(true); }} style={{ background: 'none', border: 'none', color: '#1976d2', cursor: 'pointer', fontSize: '0.9rem' }}>
-                  ✏️設定
-                </button>
-              </div>
-            )}
+              );
+            })}
           </div>
-          {getDistanceToTarget() && (
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#ff5252' }}>
-                {getDistanceToTarget()}
-              </div>
-            </div>
+          {editingTarget && (
+            <form className="goal-form" onSubmit={handleSaveTarget}>
+              <label className="form-label" htmlFor="goal-value">
+                {metricGoals[editingTarget].label}の目標 ({metricGoals[editingTarget].unit})
+              </label>
+              <input
+                id="goal-value"
+                type="number"
+                min="0.1"
+                max={editingTarget === 'bodyFat' ? 100 : undefined}
+                step="any"
+                className="form-input"
+                value={tempTarget}
+                onChange={event => setTempTarget(event.target.value)}
+                required
+              />
+              <button type="submit" className="btn btn-primary">保存</button>
+              <button type="button" className="btn" onClick={() => setEditingTarget(null)}>取消</button>
+            </form>
           )}
         </section>
 
