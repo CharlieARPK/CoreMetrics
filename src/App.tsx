@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useMetricsStore } from './store/useMetricsStore';
 import type { MetricEntry } from './store/useMetricsStore';
 import MetricsChart from './components/MetricsChart';
-import { calculateBmi, formatGoal, getMetricInputColor, HEIGHT_CM, metricGoals } from './metrics';
+import { calculateBmi, getMetricInputColor, HEIGHT_CM, metricGoals } from './metrics';
 import type { GoalMetric } from './metrics';
 
 const goalMetrics: GoalMetric[] = ['weight', 'bodyFat', 'waist'];
@@ -304,7 +304,7 @@ function App() {
           <h2 id="goals-title" className="metrics-chart-heading">目標値</h2>
           <div className="goals-grid">
             {goalMetrics.map(metric => {
-              const { field, label, strict } = metricGoals[metric];
+              const { field, label, unit, strict } = metricGoals[metric];
               const target = goals[field];
               const latest = metric === 'waist' ? latestWaist : entries[0]?.[metric];
               const achieved = target !== null && latest !== undefined
@@ -318,7 +318,11 @@ function App() {
               return (
                 <div className="goal-card" key={metric}>
                   <h3>{label}</h3>
-                  <div className="goal-value">{target ? formatGoal(metric, target) : '未設定'}</div>
+                  <div className="goal-value">
+                    {target ? (
+                      <>{target}<span className="goal-unit">{unit === '%' ? '' : ' '}{unit}{strict && '未満'}</span></>
+                    ) : '未設定'}
+                  </div>
                   {progress && <p className="goal-status" data-achieved={achieved}>{progress}</p>}
                   <button
                     type="button"
