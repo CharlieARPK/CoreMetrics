@@ -10,6 +10,17 @@ const goalMetrics: GoalMetric[] = ['weight', 'bodyFat', 'waist'];
 const isPositiveNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
+const getRemainingGoalProgress = (metric: 'bodyFat' | 'waist', latest: number, target: number) => {
+  // 測定値は0.1刻み。未満の目標では基準値と同じ値を達成としない。
+  const targetTenths = target * 10;
+  const highestAchievingTenths = metricGoals[metric].strict
+    ? Math.ceil(targetTenths) - 1
+    : Math.floor(targetTenths);
+  const remaining = Math.max(1, Math.ceil(latest * 10) - highestAchievingTenths) / 10;
+  const unit = metric === 'bodyFat' ? 'ポイント' : 'cm';
+  return `目標まであと ${remaining.toFixed(1)} ${unit}`;
+};
+
 interface CoreMetricsBackup {
   format: 'coremetrics-backup';
   version: 1;
@@ -298,8 +309,11 @@ function App() {
               const latest = metric === 'waist' ? latestWaist : entries[0]?.[metric];
               const achieved = target !== null && latest !== undefined
                 && (strict ? latest < target : latest <= target);
-              const progress = metric === 'weight' ? getDistanceToTarget()
-                : latest === undefined ? '記録なし' : achieved ? '達成' : '未達成';
+              let progress: string | null = null;
+              if (metric === 'weight') progress = getDistanceToTarget();
+              else if (latest === undefined) progress = '記録なし';
+              else if (achieved) progress = '達成';
+              else if (target !== null) progress = getRemainingGoalProgress(metric, latest, target);
 
               return (
                 <div className="goal-card" key={metric}>
