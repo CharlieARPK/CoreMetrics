@@ -6,4 +6,6 @@
 4. In the real Android instance of CoreMetrics, enter the Worker URL ending in `/sync`, the sync key, and a start date that covers the first not-yet-imported entry. Check that one actual record arrives once and that retries do not create a duplicate.
 5. Run local tests with `node --test tests/*.test.mjs`. The Worker test uses synthetic data and a fake Google adapter; it does not prove live Cloudflare/Google credentials or app sync.
 
+The relay appends records to the same `CoreMetrics` tab, formatting timestamps as Japanese date-time cells. It updates its own records by matching formulas tagged with the record ID, so reordering rows does not change which cells it edits. Existing imported values remain readable. Identical records are acknowledged without rewriting them. If an imported or manually edited cell lacks its record tag, the relay leaves that record unsent and continues with the other entries. For those rows, reconcile the existing sheet values with the app and retry.
+
 For a Cloudflare Workers Builds Git integration restricted to this repo, select the dedicated release branch, root directory `worker`, and deploy command `npx --yes wrangler deploy --config wrangler.example.toml --keep-vars`. Do not deploy the GitHub Pages app as part of this step.
