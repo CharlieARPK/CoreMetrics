@@ -23,13 +23,14 @@ function setupCoreMetrics() {
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, COLUMNS.length).setValues([COLUMNS.map(([, header]) => header)]);
   }
-  if (!hasCoreMetricsHeaders_(sheet)) {
+  const layout = coreMetricsLayout_(sheet);
+  if (!layout) {
     throw new Error('CoreMetrics タブの1行目が連携用の見出しと一致しません。');
   }
 
   sheet.setFrozenRows(1);
-  sheet.getRange('A2:A').setNumberFormat('yyyy-mm-dd hh:mm:ss');
-  sheet.getRange(2, ID_COLUMN, sheet.getMaxRows() - 1, 1).setNumberFormat('@');
+  sheet.getRange(2, layout.firstColumn, sheet.getMaxRows() - 1, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+  sheet.getRange(2, layout.idColumn, sheet.getMaxRows() - 1, 1).setNumberFormat('@');
 
   const properties = PropertiesService.getScriptProperties();
   const key = properties.getProperty('COREMETRICS_KEY')
@@ -41,10 +42,14 @@ function setupCoreMetrics() {
   console.log('CoreMetrics 接続キー: ' + key);
 }
 
-function hasCoreMetricsHeaders_(sheet) {
-  if (!sheet || sheet.getMaxColumns() < COLUMNS.length) return false;
-  const [headers] = sheet.getRange(1, 1, 1, COLUMNS.length).getValues();
-  return COLUMNS.every(([, header], index) => headers[index] === header);
+function coreMetricsLayout_(sheet) {
+  if (!sheet || sheet.getMaxColumns() < COLUMNS.length) return null;
+  const width = Math.min(COLUMNS.length + 1, sheet.getMaxColumns());
+  const [headers] = sheet.getRange(1, 1, 1, width).getValues();
+  const indexed = headers[0] === 'index';
+  const offset = indexed ? 1 : 0;
+  if (!COLUMNS.every(([, header], index) => headers[index + offset] === header)) return null;
+  return { indexed, firstColumn: offset + 1, idColumn: offset + ID_COLUMN };
 }
 
 function jsonResponse_(data) {
@@ -100,12 +105,13 @@ function doPost(event) {
   if (!lock.tryLock(10000)) return jsonResponse_({ ok: false, code: 'busy' });
   try {
     const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName(TAB_NAME);
-    if (!hasCoreMetricsHeaders_(sheet)) return jsonResponse_({ ok: false, code: 'headers' });
+    const layout = coreMetricsLayout_(sheet);
+    if (!layout) return jsonResponse_({ ok: false, code: 'headers' });
     if (rows.length > 0) {
       if (request.destination.tabId !== sheet.getSheetId()) {
         return jsonResponse_({ ok: false, code: 'destination' });
       }
-      writeCoreMetricsRows_(sheet, rows);
+      writeCoreMetricsRows_(sheet, rows, layout);
       SpreadsheetApp.flush();
     }
     return jsonResponse_({ ok: true, spreadsheetId, tabId: sheet.getSheetId(), written: rows.length });
@@ -116,15 +122,16 @@ function doPost(event) {
   }
 }
 
-function writeCoreMetricsRows_(sheet, rows) {
+function writeCoreMetricsRows_(sheet, rows, layout) {
   const lastRow = sheet.getLastRow();
-  const ids = lastRow > 1 ? sheet.getRange(2, ID_COLUMN, lastRow - 1, 1).getValues() : [];
+  const ids = lastRow > 1 ? sheet.getRange(2, layout.idColumn, lastRow - 1, 1).getValues() : [];
   const existing = new Map(ids.map(([id], index) => [String(id), index + 2]));
   const toAdd = [];
   for (const [id, row] of new Map(rows.map(row => [row[ID_COLUMN - 1], row]))) {
     const rowNumber = existing.get(id);
     if (rowNumber) {
-      sheet.getRange(rowNumber, 1, 1, COLUMNS.length).setValues([row]);
+      // Never overwrite the existing index or any unrelated columns.
+      sheet.getRange(rowNumber, layout.firstColumn, 1, COLUMNS.length).setValues([row]);
     } else {
       toAdd.push(row);
     }
@@ -133,7 +140,16 @@ function writeCoreMetricsRows_(sheet, rows) {
 
   const extraRows = lastRow + toAdd.length - sheet.getMaxRows();
   if (extraRows > 0) sheet.insertRowsAfter(sheet.getMaxRows(), extraRows);
-  sheet.getRange(lastRow + 1, 1, toAdd.length, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
-  sheet.getRange(lastRow + 1, ID_COLUMN, toAdd.length, 1).setNumberFormat('@');
-  sheet.getRange(lastRow + 1, 1, toAdd.length, COLUMNS.length).setValues(toAdd);
+  sheet.getRange(lastRow + 1, layout.firstColumn, toAdd.length, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+  sheet.getRange(lastRow + 1, layout.idColumn, toAdd.length, 1).setNumberFormat('@');
+  if (layout.indexed) {
+    const indexes = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, 1).getValues() : [];
+    const maxIndex = indexes.reduce((max, [value]) =>
+      Number.isSafeInteger(value) && value >= 0 ? Math.max(max, value) : max, -1);
+    // Store the index and measurement in one write.
+    sheet.getRange(lastRow + 1, 1, toAdd.length, COLUMNS.length + 1)
+      .setValues(toAdd.map((row, index) => [maxIndex + 1 + index, ...row]));
+  } else {
+    sheet.getRange(lastRow + 1, 1, toAdd.length, COLUMNS.length).setValues(toAdd);
+  }
 }
