@@ -32,6 +32,7 @@ export const useSheetsSyncStore = create<SheetsSyncState>()(persist(
 ));
 
 const webAppUrl = /^https:\/\/script\.google\.com\/(?:a\/macros\/[-.\w]+\/|macros\/)s\/[\w-]+\/exec$/;
+export const dedicatedWorkerUrl = 'https://coremetrics-sync.soramoyo-weather.workers.dev/sync';
 const scriptErrors: Record<string, string> = {
   key: '接続キーを確認してください。',
   headers: 'CoreMetrics タブの見出しを確認してください。',
@@ -67,7 +68,7 @@ async function sendToSheet(
 
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {
-    throw new Error('Apps Script のウェブアプリ URL と公開設定を確認してください。');
+    throw new Error('連携 URL と連携サービスの設定を確認してください。');
   }
   if (result.ok === false) {
     throw new Error(Object.hasOwn(scriptErrors, result.code) ? scriptErrors[result.code] : 'シートへの送信に失敗しました。');
@@ -82,15 +83,20 @@ async function sendToSheet(
 export async function connectSheets(endpointValue: string, keyValue: string, startDate: string) {
   const endpoint = endpointValue.trim();
   const key = keyValue.trim();
-  if (!webAppUrl.test(endpoint)) throw new Error('Apps Script のウェブアプリ URL（/exec）を入力してください。');
-  if (!/^[a-f0-9]{64}$/i.test(key)) throw new Error('実行ログの接続キーを入力してください。');
+  const isDedicatedWorker = endpoint === dedicatedWorkerUrl;
+  if (!webAppUrl.test(endpoint) && !isDedicatedWorker) throw new Error('CoreMetrics 専用の連携 URL または Apps Script のウェブアプリ URL を入力してください。');
+  if (!/^[a-f0-9]{64}$/i.test(key)) throw new Error('連携用の接続キーを入力してください。');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !Number.isFinite(startTimestamp(startDate))) {
     throw new Error('同期開始日を入力してください。');
   }
 
+  // This destination already contains the historical import. Baseline records already on this device.
+  const acknowledged = isDedicatedWorker
+    ? Object.fromEntries(useMetricsStore.getState().entries.map(entry => [entry.id, recordSignature(entry)]))
+    : {};
   const settings = { endpoint, key, startDate };
   const destination = await sendToSheet(settings);
-  useSheetsSyncStore.setState({ connection: { ...settings, ...destination }, acknowledged: {}, error: null });
+  useSheetsSyncStore.setState({ connection: { ...settings, ...destination }, acknowledged, error: null });
 }
 
 function startTimestamp(startDate: string) {

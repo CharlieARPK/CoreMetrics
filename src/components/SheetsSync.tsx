@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { connectSheets, pendingSheetEntries, syncPendingSheetEntries, useSheetsSyncStore } from '../sheetsSync';
+import { connectSheets, dedicatedWorkerUrl, pendingSheetEntries, syncPendingSheetEntries, useSheetsSyncStore } from '../sheetsSync';
 import { useMetricsStore } from '../store/useMetricsStore';
 
 export default function SheetsSync() {
   const { connection, acknowledged, sending, error } = useSheetsSyncStore();
   const entries = useMetricsStore(state => state.entries);
-  const [endpoint, setEndpoint] = useState('');
+  const [endpoint, setEndpoint] = useState(dedicatedWorkerUrl);
   const [key, setKey] = useState('');
   const [startDate, setStartDate] = useState(() => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10));
   const [connecting, setConnecting] = useState(false);
@@ -89,9 +89,11 @@ export default function SheetsSync() {
         </div>
       ) : (
         <form className="sheets-content" onSubmit={handleConnect}>
-          <p className="form-hint">開始日以降の記録を、保存すると同じシートに送信します。</p>
+          <p className="form-hint">専用の連携先では、接続後に保存した開始日以降の記録を送ります。すでに端末にある記録は、接続時には送り直しません。</p>
           <details className="sheets-instructions">
             <summary>初回の設定手順</summary>
+            <p>専用の連携 URL は入力済みです。接続キーと同期開始日を確認して接続します。</p>
+            <details><summary>従来の Apps Script 連携の手順</summary>
             <ol>
               <li>
                 連携先のシートで「拡張機能 → Apps Script」を開き、
@@ -102,9 +104,10 @@ export default function SheetsSync() {
               <li>「デプロイ → 新しいデプロイ → ウェブアプリ」で、実行ユーザーを「自分」、アクセスできるユーザーを「全員」にし、ウェブアプリ URL を控えます。</li>
               <li>下の欄に URL・接続キー・同期開始日を入力します。シート自体の共有は「制限付き」のままで使えます。接続キーは他の人に共有しないでください。</li>
             </ol>
+            </details>
           </details>
           <div>
-            <label className="form-label" htmlFor="sheets-endpoint">ウェブアプリ URL</label>
+            <label className="form-label" htmlFor="sheets-endpoint">連携 URL</label>
             <input id="sheets-endpoint" className="form-input" type="url" value={endpoint} onChange={event => setEndpoint(event.target.value)} required />
           </div>
           <div>
