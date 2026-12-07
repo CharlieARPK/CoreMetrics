@@ -294,6 +294,62 @@ body {
   padding: 0.6rem 0.75rem;
 }
 
+.sheets-panel {
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+.sheets-panel summary {
+  color: var(--primary-dark);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sheets-status {
+  margin-left: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.sheets-content {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+}
+
+.sheets-content .form-label {
+  margin-bottom: 0.25rem;
+}
+
+.sheets-instructions ol {
+  margin: 0.5rem 0 0 1.25rem;
+}
+
+.sheets-content a {
+  color: #135c9f;
+}
+
+.sheets-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sheets-actions .btn {
+  width: auto;
+}
+
+.sheets-panel button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.sheets-error {
+  color: #a61d32;
+}
+
 /* Form Styles */
 .metric-input-grid {
   display: grid;

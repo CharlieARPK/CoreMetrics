@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useMetricsStore } from './store/useMetricsStore';
 import type { MetricEntry } from './store/useMetricsStore';
 import MetricsChart from './components/MetricsChart';
+import SheetsSync from './components/SheetsSync';
 import { calculateBmi, getMetricInputColor, HEIGHT_CM, metricGoals } from './metrics';
 import type { GoalMetric } from './metrics';
 
@@ -442,6 +443,7 @@ function App() {
           </form>
         </section>
 
+        <SheetsSync />
         <MetricsChart />
 
         {entries.length > 0 && (
