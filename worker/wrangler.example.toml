@@ -1,0 +1,19 @@
+name = "coremetrics-sync"
+main = "index.mjs"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+APP_ORIGIN = "https://charliearpk.github.io"
+
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "SYNC"
+class_name = "Sync"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Sync"]
