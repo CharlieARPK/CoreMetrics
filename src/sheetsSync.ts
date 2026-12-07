@@ -15,24 +15,33 @@ interface SheetDestination {
 }
 
 type SheetsConnection = SheetsSettings & SheetDestination;
+type SheetReceipt = SheetDestination & { rejected: string[]; protocol: number };
+
+export const dedicatedWorkerUrl = 'https://coremetrics-sync.soramoyo-weather.workers.dev/sync';
 
 interface SheetsSyncState {
   connection: SheetsConnection | null;
   acknowledged: Record<string, string>;
+  recoveryPending: boolean;
   sending: boolean;
   error: string | null;
 }
 
 export const useSheetsSyncStore = create<SheetsSyncState>()(persist(
-  (): SheetsSyncState => ({ connection: null, acknowledged: {}, sending: false, error: null }),
+  (): SheetsSyncState => ({ connection: null, acknowledged: {}, recoveryPending: false, sending: false, error: null }),
   {
     name: 'coremetrics-sheets-connection',
-    partialize: ({ connection, acknowledged }) => ({ connection, acknowledged }),
+    version: 1,
+    partialize: ({ connection, acknowledged, recoveryPending }) => ({ connection, acknowledged, recoveryPending }),
+    migrate: saved => {
+      const { connection = null, acknowledged = {} } = (saved ?? {}) as Partial<SheetsSyncState>;
+      // 1.0.11 also marked unsent records as acknowledged during setup.
+      return { connection, acknowledged, recoveryPending: connection?.endpoint === dedicatedWorkerUrl };
+    },
   }
 ));
 
 const webAppUrl = /^https:\/\/script\.google\.com\/(?:a\/macros\/[-.\w]+\/|macros\/)s\/[\w-]+\/exec$/;
-export const dedicatedWorkerUrl = 'https://coremetrics-sync.soramoyo-weather.workers.dev/sync';
 const scriptErrors: Record<string, string> = {
   key: '接続キーを確認してください。',
   headers: 'CoreMetrics タブの見出しを確認してください。',
@@ -50,7 +59,7 @@ function sheetRecord(entry: MetricEntry): MetricEntry {
 async function sendToSheet(
   settings: SheetsSettings,
   write?: { destination: SheetDestination; entries: MetricEntry[] }
-): Promise<SheetDestination> {
+): Promise<SheetReceipt> {
   let response: Response;
   try {
     // 単純リクエストとして送り、Apps Script の応答で書き込みを確認する。
@@ -73,11 +82,15 @@ async function sendToSheet(
   if (result.ok === false) {
     throw new Error(Object.hasOwn(scriptErrors, result.code) ? scriptErrors[result.code] : 'シートへの送信に失敗しました。');
   }
+  const rejected = result.rejected ?? [];
+  const sentIds = new Set(write?.entries.map(entry => entry.id));
   if (result.ok !== true || typeof result.spreadsheetId !== 'string' || !/^[\w-]+$/.test(result.spreadsheetId)
-    || !Number.isSafeInteger(result.tabId) || result.tabId < 0 || result.written !== (write?.entries.length ?? 0)) {
+    || !Number.isSafeInteger(result.tabId) || result.tabId < 0 || !Array.isArray(rejected)
+    || new Set(rejected).size !== rejected.length || rejected.some(id => !sentIds.has(id))
+    || result.written !== sentIds.size - rejected.length) {
     throw new Error('CoreMetrics の連携スクリプトから応答を確認できませんでした。');
   }
-  return { spreadsheetId: result.spreadsheetId, tabId: result.tabId };
+  return { spreadsheetId: result.spreadsheetId, tabId: result.tabId, rejected, protocol: result.protocol === 2 ? 2 : 1 };
 }
 
 export async function connectSheets(endpointValue: string, keyValue: string, startDate: string) {
@@ -90,13 +103,11 @@ export async function connectSheets(endpointValue: string, keyValue: string, sta
     throw new Error('同期開始日を入力してください。');
   }
 
-  // This destination already contains the historical import. Baseline records already on this device.
-  const acknowledged = isDedicatedWorker
-    ? Object.fromEntries(useMetricsStore.getState().entries.map(entry => [entry.id, recordSignature(entry)]))
-    : {};
   const settings = { endpoint, key, startDate };
-  const destination = await sendToSheet(settings);
-  useSheetsSyncStore.setState({ connection: { ...settings, ...destination }, acknowledged, error: null });
+  const { spreadsheetId, tabId } = await sendToSheet(settings);
+  useSheetsSyncStore.setState({
+    connection: { ...settings, spreadsheetId, tabId }, acknowledged: {}, recoveryPending: false, error: null,
+  });
 }
 
 function startTimestamp(startDate: string) {
@@ -114,30 +125,63 @@ export function pendingSheetEntries(
 ) {
   if (!connection) return [];
   const start = startTimestamp(connection.startDate);
-  return entries.filter(entry => entry.timestamp >= start && acknowledged[entry.id] !== recordSignature(entry));
+  const unique = new Map<string, MetricEntry>();
+  for (const entry of entries) {
+    if (entry.timestamp >= start && !unique.has(entry.id)) unique.set(entry.id, entry);
+  }
+  return [...unique.values()].filter(entry => acknowledged[entry.id] !== recordSignature(entry));
 }
 
 export async function syncPendingSheetEntries() {
-  const { connection, acknowledged, sending } = useSheetsSyncStore.getState();
+  const { connection, acknowledged, recoveryPending, sending } = useSheetsSyncStore.getState();
   if (!connection || sending || !navigator.onLine) return;
-  if (pendingSheetEntries(useMetricsStore.getState().entries, connection, acknowledged).length === 0) return;
+  const entries = useMetricsStore.getState().entries;
+  const pending = pendingSheetEntries(entries, connection, acknowledged);
+  const recover = recoveryPending && pendingSheetEntries(entries, connection, {}).length > pending.length;
+  if (pending.length === 0 && !recover) return;
 
   useSheetsSyncStore.setState({ sending: true, error: null });
+  const rejected = new Set<string>();
   try {
+    const { spreadsheetId, tabId } = connection;
+    if (recover) {
+      const receipt = await sendToSheet(connection);
+      if (receipt.spreadsheetId !== spreadsheetId || receipt.tabId !== tabId) {
+        throw new Error('接続先のタブが変わりました。設定を解除して接続し直してください。');
+      }
+      // The older relay can rewrite existing rows by position, so postpone
+      // replaying the old confirmations until the ID-based relay is available.
+      if (receipt.protocol === 2 && useSheetsSyncStore.getState().connection === connection) {
+        useSheetsSyncStore.setState({ acknowledged: {}, recoveryPending: false });
+      }
+    }
     while (useSheetsSyncStore.getState().connection === connection) {
       const state = useSheetsSyncStore.getState();
       const batch = pendingSheetEntries(useMetricsStore.getState().entries, connection, state.acknowledged)
+        .filter(entry => !rejected.has(entry.id))
         .slice(-200).reverse();
       if (batch.length === 0) break;
 
-      const { spreadsheetId, tabId } = connection;
       const destination = await sendToSheet(connection, { destination: { spreadsheetId, tabId }, entries: batch });
       if (destination.spreadsheetId !== connection.spreadsheetId || destination.tabId !== connection.tabId) {
         throw new Error('接続先のタブが変わりました。設定を解除して接続し直してください。');
       }
       if (useSheetsSyncStore.getState().connection === connection) {
-        const sent = Object.fromEntries(batch.map(entry => [entry.id, recordSignature(entry)]));
+        for (const id of destination.rejected) rejected.add(id);
+        const sent = Object.fromEntries(batch
+          .filter(entry => !rejected.has(entry.id))
+          .map(entry => [entry.id, recordSignature(entry)]));
         useSheetsSyncStore.setState({ acknowledged: { ...state.acknowledged, ...sent } });
+      }
+    }
+    const state = useSheetsSyncStore.getState();
+    if (state.connection === connection) {
+      if (rejected.size > 0) {
+        useSheetsSyncStore.setState({
+          error: `シート上の既存行と一致しない記録が ${rejected.size} 件あります。保存した記録は端末に残っています。`,
+        });
+      } else if (recover && state.recoveryPending) {
+        useSheetsSyncStore.setState({ error: '接続前の記録は連携先の更新後に再送されます。' });
       }
     }
   } catch (error) {

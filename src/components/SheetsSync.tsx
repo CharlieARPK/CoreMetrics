@@ -4,7 +4,7 @@ import { connectSheets, dedicatedWorkerUrl, pendingSheetEntries, syncPendingShee
 import { useMetricsStore } from '../store/useMetricsStore';
 
 export default function SheetsSync() {
-  const { connection, acknowledged, sending, error } = useSheetsSyncStore();
+  const { connection, acknowledged, recoveryPending, sending, error } = useSheetsSyncStore();
   const entries = useMetricsStore(state => state.entries);
   const [endpoint, setEndpoint] = useState(dedicatedWorkerUrl);
   const [key, setKey] = useState('');
@@ -34,6 +34,7 @@ export default function SheetsSync() {
     () => pendingSheetEntries(entries, connection, acknowledged).length,
     [entries, connection, acknowledged]
   );
+  const awaitingRecovery = recoveryPending && pendingSheetEntries(entries, connection, {}).length > pendingCount;
 
   const handleConnect = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -41,7 +42,7 @@ export default function SheetsSync() {
     setConnectionError('');
     try {
       await connectSheets(endpoint, key, startDate);
-      setEndpoint('');
+      setEndpoint(dedicatedWorkerUrl);
       setKey('');
     } catch (error) {
       setConnectionError(error instanceof Error ? error.message : 'シートに接続できませんでした。');
@@ -56,7 +57,7 @@ export default function SheetsSync() {
         Google スプレッドシート連携
         {connection && (
           <span className="sheets-status" role="status">
-            {sending ? '送信中' : pendingCount > 0 ? `未送信 ${pendingCount}件` : '接続済み'}
+            {sending ? '送信中' : pendingCount > 0 ? `未送信 ${pendingCount}件` : awaitingRecovery ? '再送確認待ち' : '接続済み'}
           </span>
         )}
       </summary>
@@ -72,7 +73,7 @@ export default function SheetsSync() {
           </a>
           {error && <p className="sheets-error" role="status">{error}</p>}
           <div className="sheets-actions">
-            {pendingCount > 0 && (
+            {(pendingCount > 0 || awaitingRecovery) && (
               <button type="button" className="btn btn-primary" disabled={sending} onClick={() => void syncPendingSheetEntries()}>
                 再送する
               </button>
@@ -81,7 +82,7 @@ export default function SheetsSync() {
               type="button"
               className="btn"
               disabled={sending}
-              onClick={() => useSheetsSyncStore.setState({ connection: null, acknowledged: {}, error: null })}
+              onClick={() => useSheetsSyncStore.setState({ connection: null, acknowledged: {}, recoveryPending: false, error: null })}
             >
               連携を解除
             </button>
@@ -89,7 +90,7 @@ export default function SheetsSync() {
         </div>
       ) : (
         <form className="sheets-content" onSubmit={handleConnect}>
-          <p className="form-hint">専用の連携先では、接続後に保存した開始日以降の記録を送ります。すでに端末にある記録は、接続時には送り直しません。</p>
+          <p className="form-hint">開始日以降の記録を送ります。すでに端末に保存した未送信の記録も含まれます。</p>
           <details className="sheets-instructions">
             <summary>初回の設定手順</summary>
             <p>専用の連携 URL は入力済みです。接続キーと同期開始日を確認して接続します。</p>
